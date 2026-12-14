@@ -61,8 +61,8 @@ function collect(bases) {
 export function protectedIdentity(file, cwd) {
   let target;
   try { target = stat(file); }
-  catch { return false; } // The caller still checks lexical and canonical paths.
-  if (!target?.isFile() || target.nlink < 2n) return false;
+  catch { return 'unknown'; } // The caller still checks lexical and canonical paths.
+  if (!target?.isFile() || target.nlink < 2n) return 'not-sensitive';
   const bases = [...new Set([cwd, dirname(file), homedir()])];
   if (cache && !cache.degraded && cache.bases.length === bases.length && bases.every((b, i) => b === cache.bases[i])) {
     try {
@@ -70,9 +70,12 @@ export function protectedIdentity(file, cwd) {
       for (const [name, saved] of cache.watched) {
         if (stamp(stat(name)) !== saved) { valid = false; break; }
       }
-      if (valid) return cache.ids.has(id(target));
+      if (valid) return cache.ids.has(id(target)) ? 'sensitive' : 'not-sensitive';
     } catch { /* rebuild and report any incomplete coverage */ }
   }
-  cache = collect(bases);
-  return cache.ids.has(id(target));
+  const current = collect(bases);
+  // An incomplete identity set cannot certify a miss or seed a later cache hit.
+  cache = current.degraded ? undefined : current;
+  if (current.ids.has(id(target))) return 'sensitive';
+  return current.degraded ? 'unknown' : 'not-sensitive';
 }

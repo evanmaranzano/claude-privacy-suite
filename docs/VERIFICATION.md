@@ -1,5 +1,34 @@
 # v0.1 local verification
 
+## Traversal-budget fail-closed repair (targeted, not an independent approval)
+
+On baseline `41ce15b`, the unmodified reviewer `traversal-cap-client.mjs` probe reproduced the leak with temporary settings and a loopback Messages service: `capBypassAliasFound=true`, `directProtectedPathSensitive=true`, `aliasSensitive=false`, `sameDev=true`, `sameIno=true`, `denialObserved=false`, `rawSyntheticTokenReachedUpstream=true`, `messages=2`. The new regression also failed before implementation with `false !== 'unknown'`.
+
+The repaired identity query returns `sensitive`, `not-sensitive` or `unknown`. Incomplete traversal cannot certify a miss, does not populate the cache, emits one generic warning per degraded collection, and produces deny/ask rather than allow. The original probe file was not edited. Its in-memory repaired run selected directory entry 2001 deterministically, required alias sensitivity and denial, and moved the ordinary hard-link assertion to a separate complete-index home. It reported:
+
+```json
+{"messages":2,"capBudgetAliasSelected":true,"directProtectedPathSensitive":true,"aliasSensitive":true,"sameDev":true,"sameIno":true,"ordinaryFilesInCompleteIndexAllowed":true,"denialObserved":true,"rawSyntheticTokenReachedUpstream":false,"clientAndProxyOutputRedacted":true}
+```
+
+The focused suite is 7/7. Its budget case checks `unknown`, default deny, interactive ask, allowlist non-override, one warning for the first degraded query, and discovery of the same alias after the root shrinks below the budget (proving the incomplete result was not reused). Existing glob and ordinary hard-link cases remain. Final checkout checks exited 0:
+
+```text
+$ node --test
+Node 24.19.0: tests 45 / pass 45 / fail 0 / skipped 0
+$ npm run verify
+PASS upstream: metadata.user_id, empty metadata and configured header absent
+PASS response: 49 SSE bytes identical
+$ node bin/claude-privacy.mjs doctor
+OK Node v24.19.0
+OK Claude Code 2.1.346
+OK updatedToolOutput available
+OK exec hooks and onFailure supported
+OK outbound secret scan
+INFO offline checks only; settings, routing and upstream reachability not inspected
+```
+
+Large or unreadable protected roots now intentionally reject some ordinary multi-link files when identity coverage is unknown. This is targeted evidence only, not a claim of independent review approval.
+
 ## Targeted checks after round 2 (not an independent approval)
 
 Windows 11, Claude Code 2.1.346, temporary settings and loopback only. On `e89dd52`, the original `grep-glob-client.mjs` and `hardlink-client.mjs` reviewer probes each reported two Messages requests, `directProtectedPathSensitive=true`, `globSensitive=false` or `aliasSensitive=false`, and `rawSyntheticTokenReachedUpstream=true`. Both path-policy failures were reproduced. All five initial tests in `test/path-aliases.test.mjs` failed on that baseline. A sixth test for the traversal depth limit was added after implementation.

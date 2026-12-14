@@ -43,8 +43,10 @@ function localPath(path, cwd) {
 function inspectLiteral(full, allowPaths, cwd) {
   try {
     const file = canonical(full);
-    const flagged = hasSensitiveSegment(normalize(full)) || hasSensitiveSegment(file) || protectedIdentity(file, cwd);
-    const allowed = flagged && allowPaths.some(item => {
+    const named = hasSensitiveSegment(normalize(full)) || hasSensitiveSegment(file);
+    const identity = named ? 'sensitive' : protectedIdentity(file, cwd);
+    const flagged = named || identity === 'sensitive' || identity === 'unknown';
+    const allowed = identity !== 'unknown' && flagged && allowPaths.some(item => {
       const candidate = localPath(item, cwd);
       if (!candidate) return false;
       try { return canonical(candidate) === file; }
