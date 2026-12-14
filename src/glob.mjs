@@ -16,6 +16,7 @@ function alternatives(pattern) {
     const value = pending.pop();
     let start = -1;
     let inClass = false;
+    let expanded = false;
     for (let i = 0; i < value.length; i++) {
       const c = value[i];
       if (c === '\\') { i++; continue; }
@@ -28,10 +29,11 @@ function alternatives(pattern) {
       const body = value.slice(start + 1, i);
       if (!body.includes(',') || /[\\[\]]/.test(body)) throw new Error();
       for (const part of body.split(',')) pending.push(value.slice(0, start) + part + value.slice(i + 1));
+      expanded = true;
       break;
     }
-    if (start === -1) result.push(value);
-    else if (!value.includes('}', start)) throw new Error();
+    if (!expanded && start !== -1) throw new Error();
+    if (!expanded) result.push(value);
   }
   return result;
 }

@@ -31,7 +31,7 @@ test('ordinary globs stay usable; unsafe, malformed and excessive expansions are
     assert.equal(check(home, 'Grep', { glob }), undefined, glob);
     assert.equal(check(home, 'Bash', { command: `cat ${glob}` }), undefined, glob);
   }
-  for (const glob of ['[abc', '[z-a]', '{src,other', 'file{one}.js', '{a,b}'.repeat(12), 'abc\\']) {
+  for (const glob of ['[abc', '[z-a]', '{src,other', 'file{one}.js', 'foo{bar[}]', '{a,b}'.repeat(12), 'abc\\']) {
     assert.equal(check(home, 'Grep', { glob }), 'deny', glob);
   }
 });
