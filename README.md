@@ -8,6 +8,20 @@ Zero-dependency Node.js 22+ CLI for Claude Code. It combines three independently
 
 It is **not an anonymity service**. Prompts, code, tool results, authentication and other headers still go to your provider. Trust the upstream and the local machine. DNS, TLS/network metadata, provider logs, data already read or sent, malicious local software and arbitrary shell semantics are outside this threat model.
 
+## Install
+
+Requires Node.js 22 or newer.
+
+```sh
+npm install -g claude-privacy-suite
+claude-privacy doctor
+
+# or run it without a global install
+npx -p claude-privacy-suite claude-privacy doctor
+```
+
+The package is published as [`claude-privacy-suite`](https://www.npmjs.com/package/claude-privacy-suite). Installing affects nothing until you run `install --write`; `doctor` and `install --dry-run` only read.
+
 ## Try it without changing Claude Code
 
 From this checkout, no install or build step is needed:
