@@ -1,7 +1,7 @@
 # claude-privacy-suite v0.1 设计
 
 日期：2026-12-14
-状态：审计已过（两份 CAUTION），进入实现
+状态：v0.1.0 本地实现；兼容性及核验范围见 [COMPATIBILITY.md](COMPATIBILITY.md)
 许可证：MIT，零运行时依赖（只用 Node 内置模块）
 
 ## 目标
@@ -64,16 +64,15 @@
 
 ### Hook 输入/输出（官方 JSON over stdin/stdout）
 
-- UserPromptSubmit 输入含 `prompt`；输出 `{"decision":"block","reason":"..."}` 或空对象。
-- PreToolUse 输入含 `tool_name`、`tool_input`；输出 `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny|ask|allow","permissionDecisionReason":"..."}}`。
-- PostToolUse 输入含 `tool_response`；优先输出 `updatedToolOutput`（替换），不支持时退回 `additionalContext` 警告。具体字段在目标版本上实测后固化，不靠记忆。
+- UserPromptSubmit 输入含 `prompt`；阻断时输出 `decision: "block"`、不含匹配值的 `reason` 及 `hookSpecificOutput.suppressOriginalPrompt: true`。
+- PreToolUse 输入含 `tool_name`、`tool_input`；输出 `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny|ask","permissionDecisionReason":"..."}}`。无命中返回 `{}`，不跳过原生权限检查。
+- PostToolUse 输入含 `tool_response`；支持的版本输出 `hookSpecificOutput.updatedToolOutput`（保留结构），不支持时退回 `additionalContext` 警告。
 - 任何内部错误：prompt/pre 输出拒绝；post 输出"扫描失败，勿复述"警告。stdout 只输出 JSON，诊断走 stderr。
 
 ### 规则
 
 ```json
-{ "id": "aws-access-key", "kind": "secret", "severity": "high",
-  "pattern": "AKIA[0-9A-Z]{16}", "keywords": ["AKIA"] }
+{ "id": "aws-access-key", "kind": "secret", "pattern": "\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b" }
 ```
 
 自写一小套高置信规则（AWS、GitHub PAT、私钥块、Bearer/JWT、Slack、通用 key 赋值），不打包 200 条 Gitleaks 规则；如后续引入 Gitleaks 数据，保留其 MIT 归属并单列目录。
@@ -111,7 +110,7 @@ test/*.test.mjs             node:test
 
 - `node --test`：规则正反例、路径匹配、配置校验、代理变换（本地回显上游断言字段消失）、hook 决策 JSON。
 - `npm run verify`：起本地回显上游 + 代理，构造带 `metadata.user_id`、归属 header 的请求，断言上游收到时两者都不存在，且响应体逐字节一致。
-- 真实集成：把 `ANTHROPIC_BASE_URL` 指向代理、上游指向 Magpie，跑 `claude -p "reply OK"`，要求返回 OK；随后 `doctor` 全绿。
+- 真实集成：隔离 HOME，临时 `--settings` 指向代理，上游为本地 Messages 模拟服务；`claude -p` 必须返回 `LOOPBACK_OK`。另跑 `--restricted` 核验三个 hook。`doctor` 只做离线检查，不证明上游可达。
 - Hook 实测：喂入含假 AWS key 的 prompt JSON，断言 block；喂入含秘密的 PostToolUse，断言输出被替换（或明确降级警告）。
 - 独立代码审查通过后才发布。
 

@@ -1,0 +1,23 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{
+      "hooks": [{
+        "type": "command", "command": "node", "onFailure": "block",
+        "args": ["/absolute/path/to/bin/claude-privacy.mjs", "hook", "UserPromptSubmit"]
+      }]
+    }],
+    "PreToolUse": [{
+      "matcher": "^(Read|Grep|Bash)$",
+      "hooks": [{
+        "type": "command", "command": "node", "onFailure": "block",
+        "args": ["/absolute/path/to/bin/claude-privacy.mjs", "hook", "PreToolUse"]
+      }]
+    }],
+    "PostToolUse": [{
+      "hooks": [{
+        "type": "command", "command": "node",
+        "args": ["/absolute/path/to/bin/claude-privacy.mjs", "hook", "PostToolUse"]
+      }]
+    }]
+  }
+}

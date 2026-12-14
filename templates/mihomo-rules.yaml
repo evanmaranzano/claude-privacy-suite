@@ -1,0 +1,19 @@
+# Merge manually before broader rules; do not replace the entire configuration.
+# Windows native CLI. On macOS/Linux replace claude.exe with the actual binary
+# name on every line. Keep the process condition and enable process matching.
+# REJECT also blocks direct API/login traffic. Use a separately audited gateway.
+proxy-groups:
+  - name: AI隐私开关
+    type: select
+    proxies:
+      - REJECT
+      - DIRECT
+rules:
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,anthropic.com)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,claude.ai)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,claude.com)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,claudeusercontent.com)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,sentry.io)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,datadoghq.com)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,statsig.com)),AI隐私开关
+  - AND,((PROCESS-NAME,claude.exe),(DOMAIN-SUFFIX,growthbook.io)),AI隐私开关

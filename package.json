@@ -1,0 +1,16 @@
+{
+  "name": "claude-privacy-suite",
+  "version": "0.1.0",
+  "description": "Local request minimization and secret guards for Claude Code",
+  "private": false,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "claude-privacy": "bin/claude-privacy.mjs" },
+  "files": ["bin", "src", "templates", "scripts", "docs"],
+  "scripts": {
+    "test": "node --test",
+    "verify": "node scripts/verify.mjs",
+    "verify:client": "node scripts/verify-client.mjs"
+  }
+}

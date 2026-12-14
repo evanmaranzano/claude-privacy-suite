@@ -1,17 +1,60 @@
 # claude-privacy-suite
 
-Privacy hardening for Claude Code, assembled from three layers that can each be verified:
+Zero-dependency Node.js 22+ CLI for Claude Code. It combines three independently useful layers:
 
-1. **Official switches** — telemetry, error reporting, nonessential traffic and attribution headers off.
-2. **Network scope** — process-scoped rules that stop `claude.exe` from reaching Anthropic telemetry/feature-flag domains without touching other apps.
-3. **Request minimization** — a local proxy that removes identity metadata from model requests and refuses to forward when verification fails, plus Claude Code hooks that block secrets in prompts and redact them from tool output.
+1. **Official switches** request less telemetry, error reporting, nonessential traffic and attribution.
+2. **Process-scoped network policy** is a manual Mihomo template, not a change to the system firewall.
+3. **Request minimization** runs a loopback reverse proxy and synchronous hooks. The proxy removes `metadata.user_id` and verifies the serialized bytes before forwarding. Hooks check prompts, selected tool calls and tool results.
 
-Status: v0.1 in development. See `docs/DESIGN.md`.
+It is **not an anonymity service**. Prompts, code, tool results, authentication and other headers still go to your provider. Trust the upstream and the local machine. DNS, TLS/network metadata, provider logs, data already read or sent, malicious local software and arbitrary shell semantics are outside this threat model.
 
-## Non-goals
+## Try it without changing Claude Code
 
-Prompts, code and tool results still go to your model provider. This project does not hide the network path, DNS, TLS metadata or server-side logs, and it cannot protect data that another process already read.
+From this checkout, no install or build step is needed:
 
-## License
+```sh
+node bin/claude-privacy.mjs doctor
+node bin/claude-privacy.mjs install --dry-run
+node --test
+npm run verify
+node scripts/demo.mjs
+```
 
-MIT. See `LICENSE`. Upstream projects that informed the design are credited in `docs/DESIGN.md`; no GPL-3.0 code is used.
+`doctor` checks the runtime, native client on PATH, capabilities and local policy. It does **not** read Claude settings or contact the upstream. `verify` starts and closes two ephemeral loopback listeners. With the native Claude Code CLI installed, these optional checks use temporary settings and synthetic data, not a live provider:
+
+```sh
+node scripts/verify-client.mjs
+node scripts/verify-client.mjs --hooks
+```
+
+See [what was tested](docs/COMPATIBILITY.md) before relying on your client version.
+
+## Configure and run
+
+1. Put the checkout in a **trusted, stable location**. Run `node bin/claude-privacy.mjs init` to create `~/.claude-privacy/config.json` exclusively. Defaults work without this file. No repository-local policy is loaded. See [the defaults](docs/DESIGN.md) and [validation](src/config.mjs).
+2. Check `proxy.upstream` before routing anything. It defaults to **`http://127.0.0.1:3425`**, which must already be a trusted compatible gateway. Never put credentials in a URL. Prefer HTTPS for any non-loopback upstream. The proxy is unauthenticated; any local process can reach it. It neither adds credentials nor follows redirects.
+3. Start `node bin/claude-privacy.mjs proxy` and keep it running. The default listener is `127.0.0.1:3426`. Stop with Ctrl+C. Restart after editing proxy policy. If you change the port, reinstall the env setting too.
+4. Preview your intended settings file, then opt in to writing. For a separate file:
+
+```sh
+node bin/claude-privacy.mjs install --settings ./privacy-settings.json --dry-run
+node bin/claude-privacy.mjs install --settings ./privacy-settings.json --write
+claude --settings ./privacy-settings.json
+```
+
+`install` never writes without `--write`. Without `--settings`, preview just lists the changes; **`install --write` targets `~/.claude/settings.json`**. Existing settings must be valid JSON. Managed env keys (including `ANTHROPIC_BASE_URL`) are replaced, unrelated values and hooks retained. The installer uses the current absolute Node and CLI paths, not a shell. Do not move them after installation. An identical install is a no-op. Existing files get a sibling `.<uuid>.bak` before a staged JSON validation and rename. Backups may contain secrets: keep them private and outside version control. Avoid concurrent edits. To roll back, inspect the backup, restore it over the target when no later changes would be lost, or remove just the added hook groups and restore the previous env values. For a new separate file, stop passing `--settings`. Restart Claude Code.
+
+The [settings](templates/settings.snippet.json) and [hook](templates/hooks.snippet.json) snippets can also be reviewed manually. Replace the absolute script placeholders before using the latter. Turning off nonessential traffic can disable automatic updates, feedback and features such as Remote Control; maintain updates separately. Check for overriding settings or disabled hooks in your environment.
+
+## Policy and limits
+
+- `mode: "advise"` warns instead of blocking or replacing on matches. Hook errors still deny prompts and guarded calls; post-tool errors warn. Proxy enforcement is independent.
+- Built-in IDs cover AWS access key IDs, GitHub PATs, PEM private keys, Bearer/JWT, Slack and long quoted key assignments. Patterns can miss secrets and flag examples. `rules.pii` enables email, mainland China mobile and citizen ID **formats**, not identity validation. `prompt.secrets` and `prompt.pii` each take `block` or `warn`. `rules.extra` is reserved and must be empty.
+- `tools.sensitivePaths` is `ask` or `deny`. `ask` becomes `deny` outside recognized interactive CLI runs. `tools.allowPaths` accepts exact absolute or `~/` file paths, not globs. Matching is lexical, not symlink-aware. `tools.denyCommands` is a list of executable names, not shell expressions. Bash token checks can overblock arguments and miss expansions. Only `Read`, `Grep` and `Bash` have preflight guards, **not WebFetch, PowerShell or MCP arguments**. A broad search can still read sensitive files.
+- Output replacement is best effort. `output.redact: false`, unsupported clients or scan errors produce a warning, not a scrubbed result. The tool already ran. Other hooks, transcripts and telemetry can see the original. Hook input above 32 MiB is an error, never silently truncated. Only secret IDs, never matched values, appear in reasons.
+- The proxy handles HTTP(S) upstreams, not TLS interception. It buffers requests up to `proxy.maxBodyBytes` (at most 32 MiB); overflow returns 413. It expects uncompressed UTF-8 JSON on `/v1/messages` and subpaths, including token counting and batch `requests[].params`. Malformed or unverifiable bodies return 502. **`proxy.failClosed: false` permits sending the original body on those errors.** Other routes are not body-filtered. `stripHeaders` applies to all requests, `stripMetadata` must include `user_id`. Neither removes arbitrary text from prompts. Response bodies stream without decompression or SSE parsing. Logs use known route labels only; unknown paths and query values are not logged.
+- Review [Mihomo rules](templates/mihomo-rules.yaml) manually. `REJECT` also blocks direct API, sign-in and web traffic for `claude.exe`; an independent, trusted gateway is required. Adapt the binary name on other platforms without removing the process condition. Nothing here installs, edits or verifies a network policy.
+
+## License and review
+
+[MIT](LICENSE). See [design and license boundaries](docs/DESIGN.md) and [upstream review checklist](templates/UPSTREAM-AUDIT.md). The implementation, rules and tests are original; no external rule corpus or GPL code is included.
