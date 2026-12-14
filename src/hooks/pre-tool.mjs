@@ -1,21 +1,48 @@
-import { homedir } from 'node:os';
+import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { isObject } from '../config.mjs';
-import { scan } from '../scan.mjs';
+import { hasSecret, isSecretField, scan } from '../scan.mjs';
+import { inspectPath, sensitivePath } from '../paths.mjs';
 
-function normalize(path) {
-  const value = path.replaceAll('\\', '/').replace(/^~(?=\/)/, () => homedir().replaceAll('\\', '/'));
-  return posix.normalize(value).replace(/\/$/, '');
+export { sensitivePath };
+export const preScanLimit = 256 * 1024;
+
+function matches(text) {
+  if (!text || (!/[0-9A-Z"]/.test(text) && !/key/i.test(text))) return false;
+  if (hasSecret(text)) return true;
+  try {
+    const value = JSON.parse(text);
+    if (typeof value === 'string' || Array.isArray(value)) {
+      const text = JSON.stringify(value);
+      return hasSecret(text) || /(?:key|assign)[^\n]{0,30}/i.test(text) && hasSecret(value.toString());
+    }
+    if (isObject(value)) return Object.entries(value).some(([key, child]) =>
+      isSecretField(key, child) || typeof child === 'string' && hasSecret(child));
+  } catch {
+    // The text is not a literal string wrapper; keep the raw scan result.
+  }
+  return false;
 }
 
-export function sensitivePath(path, allowPaths = [], cwd = process.cwd()) {
-  const raw = normalize(path);
-  const full = /^(?:\/|[A-Za-z]:\/)/.test(raw) ? raw : normalize(`${cwd}/${raw}`);
-  if (allowPaths.some(item => normalize(item) === full)) return false;
-  return full.split('/').some(segment => {
-    const name = segment.split(':')[0].replace(/[ .]+$/, '');
-    return /^(?:\.env(?:\..*)?|\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.azure|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.credentials\.json|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.json)?|secrets?(?:\.(?:json|toml|ya?ml))?|.*\.(?:pem|key|p12|pfx))$/i.test(name);
-  });
+function readContainsSecret(file) {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat) return false;
+  if (!stat.isFile()) throw new Error();
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error();
+    const buffer = Buffer.alloc(preScanLimit);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = readSync(fd, buffer, length, buffer.length - length, null);
+      if (!count) break;
+      length += count;
+    }
+    const text = buffer.toString('utf8', 0, length);
+    return matches(text) || (text.includes('\0') && matches(buffer.toString('utf16le', 0, length)));
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function decision(permissionDecision, permissionDecisionReason) {
@@ -40,8 +67,12 @@ export function preToolGuard(input, config, canAsk = interactive(input)) {
     if (typeof path !== 'string' || !path || (name === 'Grep' && data.glob != null && typeof data.glob !== 'string')) {
       throw new Error();
     }
-    flagged = sensitive(path) || (name === 'Grep' && data.glob &&
+    const target = inspectPath(path, policy.allowPaths, cwd);
+    flagged = target.sensitive || (name === 'Grep' && data.glob &&
       (sensitive(data.glob) || sensitive(data.glob.replace(/[*?]/g, ''))));
+    if (name === 'Read' && !flagged && readContainsSecret(target.file)) {
+      return respond('deny', 'Privacy: secret found in Read prefix');
+    }
   } else if (name === 'Bash') {
     if (typeof data.command !== 'string' || !data.command.trim()) throw new Error();
     const tokens = data.command.match(/(?:[^\s'";|&()<>]+|"[^"]*"|'[^']*')+/g) ?? [];

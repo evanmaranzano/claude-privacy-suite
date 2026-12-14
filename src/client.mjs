@@ -22,7 +22,7 @@ export function clientVersion() {
     const text = execFileSync(file, ['--version'], {
       cwd: homedir(), encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return /^(\d+\.\d+\.\d+)\b/.exec(text)?.[1];
+    return /^(\d+\.\d+\.\d+) \(Claude Code\)$/.exec(text.trim())?.[1];
   } catch { return undefined; }
 }
 

@@ -11,7 +11,7 @@ export const defaults = {
   proxy: {
     listen: '127.0.0.1:3426', upstream: 'http://127.0.0.1:3425',
     stripHeaders: ['x-anthropic-billing-header', 'x-claude-code-wiggly-dove'],
-    stripMetadata: ['user_id'], maxBodyBytes: 32 * 1024 * 1024, failClosed: true,
+    stripMetadata: ['user_id'], maxBodyBytes: 32 * 1024 * 1024, failClosed: true, scanSecrets: true,
   },
   rules: { pii: false, extra: [] },
 };

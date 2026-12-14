@@ -54,7 +54,8 @@
     "stripHeaders": ["x-anthropic-billing-header", "x-claude-code-wiggly-dove"],
     "stripMetadata": ["user_id"],
     "maxBodyBytes": 33554432,
-    "failClosed": true
+    "failClosed": true,
+    "scanSecrets": true
   },
   "rules": { "pii": false, "extra": [] }
 }
@@ -83,7 +84,8 @@
 bin/claude-privacy.mjs      CLI: init | install | doctor | proxy | hook <event>
 src/config.mjs              读取/校验配置，默认值，路径展开
 src/scan.mjs                规则扫描，返回 {matches, redacted}
-src/proxy.mjs               HTTP 转发 + 请求体最小化 + SSE 透传
+src/paths.mjs              环境展开、realpath canonical、敏感路径与 allowlist
+src/proxy.mjs               HTTP 转发 + 请求体最小化 + SSE 透传 + 默认出站秘密拒发
 src/hooks/prompt.mjs        UserPromptSubmit
 src/hooks/pre-tool.mjs      PreToolUse: 路径/命令策略
 src/hooks/post-tool.mjs     PostToolUse: 输出替换/警告
@@ -96,7 +98,7 @@ scripts/verify.mjs          合成请求 + 本地回显上游的端到端验证
 test/*.test.mjs             node:test
 ```
 
-代理不解析 SSE，响应逐块透传；只缓冲请求体，超过上限直接 413（fail-closed）。改写后重新序列化并再次解析，确认 `metadata.user_id` 不存在；否则按 `failClosed` 返回 502 或原样转发并记一条无敏感值的告警。
+代理不解析 SSE，响应逐块透传；只缓冲请求体，超过上限直接 413（fail-closed）。改写后重新序列化并再次解析，确认 `metadata.user_id` 不存在；否则按 `failClosed` 返回 502 或原样转发并记一条无敏感值的告警。默认开启的 `proxy.scanSecrets` 在转发前扫描最终正文（含 JSON 解码内容），命中或扫描失败一律空 502，不受 `failClosed:false` 绕过；可显式关闭。
 
 ## 不变量
 
@@ -108,10 +110,10 @@ test/*.test.mjs             node:test
 
 ## 验证（Prove It Works）
 
-- `node --test`：规则正反例、路径匹配、配置校验、代理变换（本地回显上游断言字段消失）、hook 决策 JSON。
+- `node --test`：规则正反例、路径匹配、配置校验、代理变换（本地回显上游断言字段消失）、hook 决策 JSON；junction、驱动器相对路径、Read 有界预扫和缺失客户端能力时的代理 502。
 - `npm run verify`：起本地回显上游 + 代理，构造带 `metadata.user_id`、归属 header 的请求，断言上游收到时两者都不存在，且响应体逐字节一致。
-- 真实集成：隔离 HOME，临时 `--settings` 指向代理，上游为本地 Messages 模拟服务；`claude -p` 必须返回 `LOOPBACK_OK`。另跑 `--restricted` 核验三个 hook。`doctor` 只做离线检查，不证明上游可达。
-- Hook 实测：喂入含假 AWS key 的 prompt JSON，断言 block；喂入含秘密的 PostToolUse，断言输出被替换（或明确降级警告）。
+- 真实集成：隔离 HOME，临时 `--settings` 指向代理，上游为本地 Messages 模拟服务；`claude -p` 必须返回 `LOOPBACK_OK`。另跑 `--restricted` 核验三个 hook。`doctor` 只做离线检查，不证明上游可达。`--fallback` 清空 hook PATH，必须由代理在出站时拒发。
+- Hook 实测：喂入含假 AWS key 的 prompt JSON，断言 block；喂入含秘密的 PostToolUse，断言输出被替换（或不支持时警告），但警告本身不视为 Read/Grep 的保护。
 - 独立代码审查通过后才发布。
 
 ## 借鉴与许可边界

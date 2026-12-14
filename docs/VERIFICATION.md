@@ -1,5 +1,64 @@
 # v0.1 local verification
 
+## Review-round-1 repairs
+
+The independent review on `9a97572` confirmed two majors: a no-PATH client capability fallback could send an original Read result, and a junction alias could bypass a sensitive path. This repair adds canonical path checks, a 256 KiB ordinary-file Read prefix guard and a default outbound secret scan. It does not change real Claude settings or publish anything.
+
+`test/privacy-boundaries.test.mjs` has six boundary cases; all six failed before the implementation changes. With the completed fix, both runtimes exited 0:
+
+```text
+$ node --test                         # Node 24.19.0
+tests 38
+pass 38
+fail 0
+cancelled 0
+skipped 0
+$ node --test                         # Node 22.22.2
+tests 38
+pass 38
+fail 0
+cancelled 0
+skipped 0
+```
+
+The exact real-client commands were also rerun with local Messages responses and temporary settings:
+
+```text
+$ node scripts/verify-client.mjs --fallback
+PASS UserPromptSubmit: blocked without echo or upstream Messages
+PASS no Claude on hook PATH: proxy 502 reject-secret; one clean inference upstream, no secret forwarded
+$ node scripts/verify-client.mjs --hooks
+PASS UserPromptSubmit: blocked without echo or upstream Messages
+PASS claude -p: LOOPBACK_OK (local Messages; no metadata.user_id)
+PASS Read result: replacement observed on the next Messages request
+PASS PreToolUse: secret in ordinary file denied before Read
+PASS PreToolUse: sensitive Read denied in print mode
+$ node scripts/verify-client.mjs
+PASS claude -p: LOOPBACK_OK (local Messages; no metadata.user_id)
+$ npm run verify
+PASS upstream: metadata.user_id, empty metadata and configured header absent
+PASS response: 49 SSE bytes identical
+$ node bin/claude-privacy.mjs doctor
+OK Node v24.19.0
+OK Claude Code 2.1.346
+OK updatedToolOutput available
+OK exec hooks and onFailure supported
+OK config: defaults; mode=enforce; pii=false
+OK loopback listen 127.0.0.1:3426; upstream URL validated (http:)
+OK proxy policy: verify metadata.user_id; 2 header rules
+OK failClosed
+OK outbound secret scan
+INFO offline checks only; settings, routing and upstream reachability not inspected
+```
+
+The Windows boundary test creates a temporary junction targeting `.ssh/config`. Its Read, missing descendant and environment-expanded paths deny; `C:.env` also denies. The same test exercises a canonical allowlist. The fallback test launches the client by absolute path but sets hook PATH to a directory without `claude.exe`. A synthetic secret is beyond the Read prefix window; the subsequent request reaches the proxy, which logs `reject-secret`, 502 and zero sent bytes. The receiving Messages endpoint got one clean inference only. The separate `--hooks` run places the same file beyond that window, verifies the replacement on the next request, then verifies prefix and path denial. No raw request text is logged.
+
+Before repair, the no-PATH probe observed `raw=true, replaced=false, warning=true`: a warning may be delivered and still does not protect the original result. The official note-dropping sentence specifically describes `classifierContext`, not `additionalContext`. See [compatibility](COMPATIBILITY.md) for the corrected distinction. These tests do not establish universal rule coverage, race freedom, interactive behavior, another OS or a live upstream.
+
+## Initial v0.1 verification
+
+The following earlier baseline remains relevant to the unaffected checks; the current test total is 38.
+
 2026-12-14 · Windows 11 · native Claude Code · loopback only. Commands below ran from the repository root. No live provider, account credentials, user settings or network policy changes were needed. Each listed run exited 0. Timings and npm's banner are omitted.
 
 ## Deliverables

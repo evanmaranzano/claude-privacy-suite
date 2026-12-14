@@ -39,8 +39,18 @@ test('paths handle Windows drives, aliases, dot segments, allowlist and ordinary
   for (const path of ['a.env', 'project/.envrc', '/a/file.key.md', '/src/.ssh-example/doc']) {
     assert.ok(!sensitivePath(path), path);
   }
+  for (const path of ['C:.env', '\\\\server\\share', '//server/share', '/dev/null']) {
+    assert.ok(sensitivePath(path), path);
+  }
   assert.ok(!sensitivePath('./.env', ['/repo/.env'], '/repo'));
   assert.ok(sensitivePath('./.env', ['/repo/.env'], '/other'));
+});
+
+test('path expansion and canonicalization handle untrusted literal names without blocking the whole cwd', () => {
+  assert.equal(sensitivePath('~/../.ssh'), true);
+  assert.equal(sensitivePath('~/../.ssh'), true);
+  assert.equal(sensitivePath('.env/**'), true);
+  assert.equal(sensitivePath('name?.md'), false);
 });
 
 test('pre-tool asks only for interactive paths; denies in -p, CI and unknown contexts', t => {

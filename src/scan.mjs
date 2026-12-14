@@ -8,6 +8,24 @@ function loadRules() {
 }
 
 let rules;
+
+// Early exit without collecting matches or building a second copy of a large body.
+export function hasSecret(text) {
+  rules ??= loadRules();
+  for (const { kind, regex } of rules) {
+    if (kind !== 'secret') continue;
+    regex.lastIndex = 0;
+    const found = regex.test(text);
+    regex.lastIndex = 0;
+    if (found) return true;
+  }
+  return false;
+}
+
+export function isSecretField(key, value) {
+  return typeof value === 'string' && value.length >= 16 && /^(?:[a-z0-9]+[_-]){0,5}(?:api[_-]?)?key$/i.test(key);
+}
+
 export function scan(text, { pii = false } = {}) {
   // Rule load/compile errors must reach the hook's fail-closed error handler.
   rules ??= loadRules();

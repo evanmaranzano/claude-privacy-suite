@@ -3,6 +3,7 @@ import https from 'node:https';
 import { posix } from 'node:path';
 import { pipeline } from 'node:stream';
 import { isObject } from './config.mjs';
+import { hasSecret, isSecretField } from './scan.mjs';
 
 const hopHeaders = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade', 'proxy-connection'];
@@ -56,6 +57,32 @@ function minimize(body, fields, serialize) {
         fields.some(key => Object.hasOwn(message.metadata, key)))) throw new Error();
   });
   return bytes;
+}
+
+// Scan the exact body to be sent, not the input before metadata removal. JSON
+// decoding also catches escaped identifiers and quoted assignments in tool text.
+function containsSecret(value) {
+  if (typeof value === 'string') return hasSecret(value);
+  if (Array.isArray(value)) return value.some(containsSecret);
+  if (isObject(value)) {
+    for (const key in value) {
+      if (hasSecret(key) || isSecretField(key, value[key]) || containsSecret(value[key])) return true;
+    }
+  }
+  return false;
+}
+
+function unsafeBody(body) {
+  const text = body.toString('utf8');
+  if (hasSecret(text)) return true;
+  if (!text.includes('\\')) return false;
+  let value;
+  try { value = JSON.parse(text); }
+  catch (error) {
+    if (error instanceof SyntaxError) return false; // non-JSON: raw text already scanned
+    throw error;
+  }
+  return containsSecret(value);
 }
 
 export function createProxy(config, {
@@ -122,6 +149,19 @@ export function createProxy(config, {
             return fail();
           }
           transforms.push('fail-open');
+        }
+      }
+      // The outbound boundary is independent of the metadata fail-open option.
+      if (config.scanSecrets !== false && body.length) {
+        try {
+          if (req.headers['content-encoding'] && req.headers['content-encoding'] !== 'identity') throw new Error();
+          if (unsafeBody(body)) {
+            transforms.push('reject-secret');
+            return fail();
+          }
+        } catch {
+          transforms.push('reject-unscannable');
+          return fail();
         }
       }
       if (body.length || 'content-length' in headers) headers['content-length'] = String(body.length);

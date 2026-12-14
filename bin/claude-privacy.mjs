@@ -45,13 +45,14 @@ function doctor() {
   console.log(`${Number(process.versions.node.split('.')[0]) >= 22 ? 'OK' : 'FAIL'} Node ${process.version}`);
   const version = clientVersion();
   console.log(version ? `OK Claude Code ${version}` : 'WARN Claude Code version unknown');
-  console.log(supportsReplacement(version || '') ? 'OK updatedToolOutput available' : 'WARN warning-only PostToolUse');
+  console.log(supportsReplacement(version || '') ? 'OK updatedToolOutput available' : 'WARN no confirmed output replacement; do not rely on hook warnings');
   console.log(atLeast(version, 295) ? 'OK exec hooks and onFailure supported' : 'WARN hook templates need Claude Code 2.1.295+');
   const config = loadConfig();
   console.log(`OK config: ${existsSync(configPath) ? 'user' : 'defaults'}; mode=${config.mode}; pii=${config.rules.pii}`);
   console.log(`OK loopback listen ${config.proxy.listen}; upstream URL validated (${new URL(config.proxy.upstream).protocol})`);
   console.log(`OK proxy policy: verify metadata.user_id; ${config.proxy.stripHeaders.length} header rules`);
-  console.log(config.proxy.failClosed ? 'OK failClosed' : 'WARN unverified bodies may be forwarded');
+  console.log(config.proxy.failClosed ? 'OK failClosed' : 'WARN unverified metadata may be forwarded');
+  console.log(config.proxy.scanSecrets ? 'OK outbound secret scan' : 'WARN outbound secret scan disabled');
   if (config.mode === 'advise' || !config.output.redact) console.log('WARN output redaction disabled');
   console.log('INFO offline checks only; settings, routing and upstream reachability not inspected');
 }
