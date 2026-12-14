@@ -1,5 +1,42 @@
 # v0.1 local verification
 
+## Targeted checks after round 2 (not an independent approval)
+
+Windows 11, Claude Code 2.1.346, temporary settings and loopback only. On `e89dd52`, the original `grep-glob-client.mjs` and `hardlink-client.mjs` reviewer probes each reported two Messages requests, `directProtectedPathSensitive=true`, `globSensitive=false` or `aliasSensitive=false`, and `rawSyntheticTokenReachedUpstream=true`. Both path-policy failures were reproduced. All five initial tests in `test/path-aliases.test.mjs` failed on that baseline. A sixth test for the traversal depth limit was added after implementation.
+
+For the repaired run the external probe files were left intact. Their in-memory copies replaced the old hardcoded `false` assertion and output field with the actual matcher decision, required the denial reason on the receiving end, and asserted two Messages, no synthetic value and no disclosure in client/proxy logs. No credential or request content is recorded here.
+
+| Local client probe | Sensitive | Denial observed | Synthetic value reached upstream | Messages |
+| --- | --- | --- | --- | ---: |
+| Grep `[.]npmrc` | true | true | false | 2 |
+| Read `note.txt` linked to `.npmrc` | true | true | false | 2 |
+
+Reproducible checkout checks (exit 0):
+
+```text
+$ node --test --test-reporter=spec test/path-aliases.test.mjs
+tests 6 / pass 6 / fail 0 / skipped 0
+$ node --test
+Node 22.22.2: tests 44 / pass 44 / fail 0 / skipped 0
+Node 24.19.0: tests 44 / pass 44 / fail 0 / skipped 0
+$ npm run verify
+PASS upstream: metadata.user_id, empty metadata and configured header absent
+PASS response: 49 SSE bytes identical
+$ node bin/claude-privacy.mjs doctor
+OK Node v24.19.0
+OK Claude Code 2.1.346
+OK updatedToolOutput available
+OK exec hooks and onFailure supported
+OK config: defaults; mode=enforce; pii=false
+OK loopback listen 127.0.0.1:3426; upstream URL validated (http:)
+OK proxy policy: verify metadata.user_id; 2 header rules
+OK failClosed
+OK outbound secret scan
+INFO offline checks only; settings, routing and upstream reachability not inspected
+```
+
+See [path policy limits](COMPATIBILITY.md#path-policy-limits). No new scan exceptions were added; the disclosed false-positive tradeoff remains. These are targeted checks, not a third review or evidence for other platforms.
+
 ## Review-round-1 repairs
 
 The independent review on `9a97572` confirmed two majors: a no-PATH client capability fallback could send an original Read result, and a junction alias could bypass a sensitive path. This repair adds canonical path checks, a 256 KiB ordinary-file Read prefix guard and a default outbound secret scan. It does not change real Claude settings or publish anything.

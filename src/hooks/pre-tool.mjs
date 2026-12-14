@@ -69,16 +69,16 @@ export function preToolGuard(input, config, canAsk = interactive(input)) {
     }
     const target = inspectPath(path, policy.allowPaths, cwd);
     flagged = target.sensitive || (name === 'Grep' && data.glob &&
-      (sensitive(data.glob) || sensitive(data.glob.replace(/[*?]/g, ''))));
+      sensitivePath(data.glob, policy.allowPaths, target.file));
     if (name === 'Read' && !flagged && readContainsSecret(target.file)) {
       return respond('deny', 'Privacy: secret found in Read prefix');
     }
   } else if (name === 'Bash') {
     if (typeof data.command !== 'string' || !data.command.trim()) throw new Error();
     const tokens = data.command.match(/(?:[^\s'";|&()<>]+|"[^"]*"|'[^']*')+/g) ?? [];
-    const words = tokens.map(token => token.replace(/["']/g, '').replaceAll('\\', '/'));
+    const words = tokens.map(token => token.replace(/["']/g, ''));
     const blocked = policy.denyCommands.map(cmd => cmd.toLowerCase());
-    if (words.some(word => blocked.includes(posix.basename(word).toLowerCase().replace(/\.exe$/, '')))
+    if (words.some(word => blocked.includes(posix.basename(word.replaceAll('\\', '/')).toLowerCase().replace(/\.exe$/, '')))
         || scan(data.command).matches.length) return respond('deny', 'Privacy: restricted command or secret');
     flagged = words.some(word => sensitive(word.slice(word.indexOf('=') + 1)));
   } else return {};
